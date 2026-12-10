@@ -4,7 +4,7 @@ import { session } from './app.js';
 import { api } from './api.js';
 import { config } from './config.js';
 import { formatQty, formatUnitCost, formatCents, formatDateTime, UNITS } from './format.js';
-import { el, icon, field, chipGroup, toast, openModal, stateView, runBusy, validateFields, editChip } from './ui.js';
+import { el, icon, field, chipGroup, toast, openModal, stateView, runBusy, validateFields, editChip, confirmDialog } from './ui.js';
 import { qtyField, sectionLabel } from './entry-form.js';
 import { getCategories, invalidateCatalog } from './catalog.js';
 import { openStockForm } from './estoque.js';
@@ -83,6 +83,25 @@ async function openProductForm(product = null) {
   });
 }
 
+async function deleteProduct(product, close, button) {
+  const hasHistory = product.movements.length > 0;
+  const ok = await confirmDialog({
+    title: `Excluir ${product.name}?`,
+    message: hasHistory
+      ? 'Este produto tem histórico de estoque. Ele será desativado: some das listas e do lançamento, mas o histórico e os custos já registrados continuam nos relatórios.'
+      : 'O produto será apagado. Esta ação não pode ser desfeita.',
+    confirmLabel: hasHistory ? 'Desativar' : 'Excluir',
+    danger: true,
+  });
+  if (!ok) return;
+  const done = await runBusy(button, () => api.del(`/products/${encodeURIComponent(product.id)}`));
+  if (!done) return;
+  close();
+  invalidateCatalog();
+  toast(done.mode === 'deleted' ? 'Produto excluído.' : 'Produto desativado. O histórico foi mantido.', { type: 'success' });
+  load();
+}
+
 async function openDetail(id) {
   let product;
   try {
@@ -104,6 +123,7 @@ async function openDetail(id) {
     { label: 'Movimentar', variant: 'btn-primary', onClick: (close) => { close(); openStockForm({ product, isAdmin, onSaved: refresh }); } },
   ];
   if (isAdmin) actions.unshift({ label: 'Editar', variant: 'btn-outline', onClick: (close) => { close(); openProductForm(product); } });
+  if (isAdmin) actions.unshift({ label: 'Excluir', variant: 'btn-outline btn-danger-text', onClick: (close, button) => deleteProduct(product, close, button) });
 
   openModal({
     title: product.name,

@@ -848,6 +848,28 @@ test('primeiros passos: tutorial no Início com check automático, ocultar e rea
   await expect(operator.locator('#onboarding')).toBeHidden();
 });
 
+test('excluir produto: sem histórico apaga, com histórico desativa', async () => {
+  await owner.goto('produtos.html');
+  await owner.click('#new-product');
+  await owner.fill('#p-name', 'Produto errado');
+  await owner.fill('#p-min', '1');
+  await owner.click('dialog .btn-primary');
+  await owner.locator('.user-card', { hasText: 'Produto errado' }).click();
+  expect(await noHorizontalScroll(owner), 'detalhe do produto').toBe(true);
+  await owner.click('dialog[open] button:has-text("Excluir")');
+  await expect(owner.locator('dialog[open]').last()).toContainText('não pode ser desfeita');
+  await owner.locator('dialog[open]').last().locator('button:has-text("Excluir")').click();
+  await expect(lastToast(owner)).toContainText('Produto excluído');
+  await expect(owner.locator('.user-card', { hasText: 'Produto errado' })).toHaveCount(0);
+
+  // Shampoo tem compras: a exclusão vira desativação e o histórico fica
+  await owner.locator('.user-card', { hasText: 'Shampoo' }).click();
+  await owner.click('dialog[open] button:has-text("Excluir")');
+  await expect(owner.locator('dialog[open]').last()).toContainText('histórico');
+  await owner.locator('dialog[open]').last().locator('button:has-text("Voltar")').click();
+  await expect(owner.locator('dialog[open]')).toHaveCount(1);
+});
+
 test('telas novas não rolam para o lado em 360px', async () => {
   for (const name of ['clientes', 'recorrentes']) {
     await owner.goto(`${name}.html`);
