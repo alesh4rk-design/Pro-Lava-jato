@@ -79,6 +79,7 @@ const DESCRIBE = {
   SERVICE_PRICE_CHANGED: (d) => ['Alterou o preço de um serviço', changes(d.before, d.after)],
   SERVICE_COSTS_CHANGED: (d) => ['Alterou a composição de custo de um serviço', `${d.items?.length ?? 0} item(ns)`],
   PRODUCT_CREATED: (d) => [`Cadastrou o produto ${d.name}`],
+  PRODUCT_DELETED: (d) => [`Excluiu o produto ${d.name}`],
   PRODUCT_UPDATED: (d) => ['Alterou um produto', changes(d.before, d.after)],
   PRODUCT_MOVEMENT: (d) => [withReason(`Registrou ${MOVEMENT[d.type] ?? 'movimentação'} de ${d.product}`, d.reason), d.total_cost_cents ? money(d.total_cost_cents) : ''],
   ACCESS_REQUESTED: (d) => [`Solicitou acesso para ${d.business_name}`, d.email],

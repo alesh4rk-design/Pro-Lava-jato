@@ -273,3 +273,41 @@ describe('serviços', () => {
     expect((await call('PUT', `/api/services/${other.id}/costs`, { token: a.adminToken, body: { items: [] } })).status).toBe(404);
   });
 });
+
+describe('produtos: excluir', () => {
+  it('sem movimentação apaga de vez; operador não exclui', async () => {
+    const f = await financeFixture();
+    const p = await createProduct(f, { name: 'Cadastrado errado' });
+    expect((await call('DELETE', `/api/products/${p.id}`, { token: f.opToken })).status).toBe(403);
+    const res = await call('DELETE', `/api/products/${p.id}`, { token: f.adminToken });
+    expect(res.status).toBe(200);
+    expect(res.json.data.mode).toBe('deleted');
+    expect((await call('GET', `/api/products/${p.id}`, { token: f.adminToken })).status).toBe(404);
+    const log = await env.DB.prepare("SELECT details FROM audit_logs WHERE tenant_id = ? AND action = 'PRODUCT_DELETED'").bind(f.tenantId).first();
+    expect(log.details).toContain('Cadastrado errado');
+  });
+
+  it('com histórico de estoque é desativado e o histórico fica', async () => {
+    const f = await financeFixture();
+    const p = await createProduct(f, { name: 'Com histórico' });
+    await move(f, p.id, { type: 'ENTRADA', qty: 1000, total_cost_cents: 2000 });
+    const res = await call('DELETE', `/api/products/${p.id}`, { token: f.adminToken });
+    expect(res.json.data.mode).toBe('deactivated');
+    const detail = (await call('GET', `/api/products/${p.id}`, { token: f.adminToken })).json.data;
+    expect(detail.active).toBe(false);
+    expect(detail.movements).toHaveLength(1);
+    const list = (await call('GET', '/api/products', { token: f.opToken })).json.data.items ?? (await call('GET', '/api/products', { token: f.opToken })).json.data;
+    expect(JSON.stringify(list)).not.toContain('Com histórico');
+  });
+
+  it('na composição de custo de um serviço, pede para tirar antes; outro lava-jato não exclui', async () => {
+    const f = await financeFixture();
+    const p = await createProduct(f, { name: 'Na composição' });
+    await call('PUT', `/api/services/${f.serviceId}/costs`, { token: f.adminToken, body: { items: [{ product_id: p.id, qty: 10 }] } });
+    const res = await call('DELETE', `/api/products/${p.id}`, { token: f.adminToken });
+    expect(res.status).toBe(409);
+    expect(res.json.error.message).toContain('composição');
+    const other = await financeFixture();
+    expect((await call('DELETE', `/api/products/${p.id}`, { token: other.adminToken })).status).toBe(404);
+  });
+});

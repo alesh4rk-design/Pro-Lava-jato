@@ -98,6 +98,7 @@ const ROUTES = [
   ['POST', '/api/products', TENANT, [ADMIN], products.createProduct],
   ['GET', '/api/products/:id', TENANT, [], products.getProduct],
   ['PUT', '/api/products/:id', TENANT, [ADMIN], products.updateProduct],
+  ['DELETE', '/api/products/:id', TENANT, [ADMIN], products.deleteProduct],
   // Compra e consumo: ADMIN e OPERADOR; ajuste (AJUSTE) é conferido como só ADMIN no handler.
   ['POST', '/api/products/:id/movements', TENANT, [ADMIN, OPERADOR], products.createMovement],
 

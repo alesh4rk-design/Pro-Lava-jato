@@ -133,6 +133,41 @@ export async function updateProduct({ request, env, auth, params, ip }) {
   return ok(present(auth, await findProduct(env, auth, String(current.id))));
 }
 
+/**
+ * Excluir (ADMIN). Sem nenhuma movimentação, o produto é apagado de vez. Com histórico de estoque
+ * (compras, consumo, ajustes ligados a despesas), apagar quebraria o financeiro: ele é desativado,
+ * some das listas e do lançamento, e o histórico continua nos relatórios.
+ * Se estiver na composição de custo de algum serviço, pede para tirar de lá antes.
+ */
+export async function deleteProduct({ env, auth, params, ip }) {
+  const current = await findProduct(env, auth, params.id);
+  const { results: usedIn } = await env.DB.prepare(
+    `SELECT DISTINCT s.name FROM service_costs sc JOIN services s ON s.tenant_id = sc.tenant_id AND s.id = sc.service_id
+      WHERE sc.tenant_id = ? AND sc.product_id = ? ORDER BY s.name LIMIT 5`,
+  ).bind(auth.tenantId, current.id).all();
+  if (usedIn.length) {
+    throw errors.conflict(`Este produto está no custo do serviço ${usedIn.map((r) => r.name).join(', ')}. Tire-o da composição do serviço antes de excluir.`);
+  }
+  const history = await env.DB.prepare('SELECT COUNT(*) AS n FROM product_movements WHERE tenant_id = ? AND product_id = ?').bind(auth.tenantId, current.id).first();
+
+  if (history.n > 0) {
+    if (current.active) {
+      await env.DB.batch([
+        env.DB.prepare('UPDATE products SET active = 0, updated_at = ? WHERE id = ? AND tenant_id = ?').bind(new Date().toISOString(), current.id, auth.tenantId),
+        await auditStatement(env, { tenantId: auth.tenantId, actor: actorOf(auth), action: 'PRODUCT_UPDATED', entity: 'product', entityId: current.id, details: { name: current.name, before: { active: 1 }, after: { active: 0 } }, ip }),
+      ]);
+    }
+    return ok({ mode: 'deactivated' });
+  }
+
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM products WHERE id = ? AND tenant_id = ? AND NOT EXISTS (SELECT 1 FROM product_movements WHERE tenant_id = ? AND product_id = ?)')
+      .bind(current.id, auth.tenantId, auth.tenantId, current.id),
+    await auditStatement(env, { tenantId: auth.tenantId, actor: actorOf(auth), action: 'PRODUCT_DELETED', entity: 'product', entityId: current.id, details: { name: current.name }, ip, onlyIfChanged: true }),
+  ]);
+  return ok({ mode: 'deleted' });
+}
+
 /* Movimentações ---------------------------------------------------------------- */
 
 const MOVEMENT_FIELDS = ['type', 'qty', 'counted_qty', 'total_cost_cents', 'reason', 'register_expense', 'payment_method', 'expense_category_id', 'date'];

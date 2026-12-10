@@ -1,7 +1,7 @@
 // Service worker: guarda só os arquivos do app. Respostas da API NUNCA são armazenadas.
 // Ao publicar uma nova versão, incremente VERSION.
 
-const VERSION = 'v27';
+const VERSION = 'v28';
 const CACHE = `lj-shell-${VERSION}`;
 
 const SHELL = [
